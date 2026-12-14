@@ -45,6 +45,7 @@ function normalize(data){
       published_clear: data.summary?.published_clear ?? clears.length,
       lean: data.summary?.lean || 'none',
       sports: data.summary?.sports || data.summary?.by_sport && Object.keys(data.summary.by_sport) || ['MLB','NFL','CFB'],
+      exposure_usd: data.summary?.exposure_usd,
       props_total: data.summary?.props_total ?? props.length,
       props_clear: data.summary?.props_clear ?? props.filter(p=>p.tag==='CLEAR').length,
     },
@@ -322,7 +323,34 @@ async function loadPaper(){
   paperData={ledger, board};
   return paperData;
 }
+// Winners tier (Luis, 2026-12-14): straight $20 moneylines. Shows only what the feed carries; blank stays blank.
+function winnersCard(p){
+  const a=el('article','play clear-play');
+  a.dataset.sport=p.sport||'OTHER'; a.dataset.kind='side';
+  const stake=p.stake_usd||20;
+  const hd=el('div','play-hd');
+  hd.append(el('span','pill star','CLEAR'), el('span','when',[p.sport||'', kickInfo(p).short, (p.units||0)+'u ($'+stake+')'].filter(Boolean).join(' · ')));
+  a.append(hd);
+  a.append(el('h3','serif',p.matchup||((p.away||'')+' at '+(p.home||''))));
+  a.append(el('div','side',p.selection||''));
+  const m=el('div','metrics');
+  const px=(p.price_american!=null && p.price_american!=='') ? fmtPrice(p.price_american) : '';
+  for(const [k,v] of [['MODEL', p.model_win_pct!=null?(p.model_win_pct+'%'):'—'],['PRICE', px||'—'],['STAKE', '$'+stake]]){
+    const d=el('div'); d.append(el('div','k',k), el('div','v serif',String(v))); m.append(d);
+  }
+  a.append(m);
+  const shop=[p.book, px, p.price_stamp_ct?('stamped '+p.price_stamp_ct):''].filter(Boolean).join(' · ');
+  if(shop) a.append(el('p','shop',shop));
+  if(p.price_condition){
+    const pc=el('p','price-cond'); pc.append(el('b',null,'Price: '), document.createTextNode(p.price_condition)); a.append(pc);
+  }
+  if(p.notes && p.notes!==p.price_condition){
+    const w=el('p','why why-line'); w.append(el('b',null,'Note: '), document.createTextNode(p.notes)); a.append(w);
+  }
+  return a;
+}
 function playCard(p, {star}={}){
+  if(p.tier==='Winners') return winnersCard(p);
   const a=el('article','play'+(star||p.tag==='CLEAR'?' clear-play':''));
   a.dataset.sport=p.sport||'OTHER';
   a.dataset.kind=p.kind||'side';
@@ -548,7 +576,7 @@ function showPanel(id){
 }
 // ---- Start times (always shown in CT, America/Chicago) ----
 const CT_TZ='America/Chicago';
-const SPORT_ORDER=['MLB','CFB','NFL','NHL'];
+const SPORT_ORDER=['NBA','CBB','NFL','NHL','MLB','CFB'];
 const CT_FMT=new Intl.DateTimeFormat('en-US',{timeZone:CT_TZ,weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const WEEKDAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function kickFromParts(date, wd, h, mi){
@@ -697,7 +725,7 @@ async function main(){
   // Headline = Written record from Main's ledger feed (units + $ at $20/unit). No cap/counter.
   const wh=writtenHeadline(data.ledger);
   const ph=paperHeadline();
-  document.getElementById('asOfFoot').textContent=(wh?`Written ${wh}\n`:'')+(ph?`${ph} (paper only)\n`:'')+`As of ${data.as_of_label||''} · ${data.clears.length} plays`;
+  document.getElementById('asOfFoot').textContent=(wh?`Written ${wh}\n`:'')+(data.summary?.exposure_usd!=null?("Today's exposure $"+data.summary.exposure_usd+' ('+data.clears.length+' x $20)\n'):'')+(ph?`${ph} (paper only)\n`:'')+`As of ${data.as_of_label||''} · ${data.clears.length} plays`;
   document.getElementById('asOfFoot').style.whiteSpace='pre-line';
 
   const bn=document.getElementById('deskBanner');
